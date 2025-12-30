@@ -6,27 +6,29 @@ public class CropSettings {
     private double imgHeight;
     private double width;
     private double height;
-    private double xOffset;
-    private double yOffset;
-    private double top;
     private double left;
+    private double top;
     private double right;
     private double bottom;
+    private boolean isCropMode;
 
     public CropSettings() {
     }
 
-    public CropSettings(double imgWidth, double imgHeight, double width, double height, double xOffset, double yOffset, double top, double left, double right, double bottom) {
+    /**
+     * Конструктор принимает только значимые параметры, удаляя избыточные свойства вроде смещения (xOffset, yOffset),
+     * поскольку теперь используется простая система координат для рамки кадрирования.
+     */
+    public CropSettings(double imgWidth, double imgHeight, double width, double height, double left, double top, double right, double bottom, boolean isCropMode) {
         this.imgWidth = imgWidth;
         this.imgHeight = imgHeight;
         this.width = width;
         this.height = height;
-        this.xOffset = xOffset;
-        this.yOffset = yOffset;
-        this.top = top;
         this.left = left;
+        this.top = top;
         this.right = right;
         this.bottom = bottom;
+        this.isCropMode = isCropMode;
     }
 
     public double getImgWidth() {
@@ -61,20 +63,12 @@ public class CropSettings {
         this.height = height;
     }
 
-    public double getxOffset() {
-        return xOffset;
+    public double getLeft() {
+        return left;
     }
 
-    public void setxOffset(double xOffset) {
-        this.xOffset = xOffset;
-    }
-
-    public double getyOffset() {
-        return yOffset;
-    }
-
-    public void setyOffset(double yOffset) {
-        this.yOffset = yOffset;
+    public void setLeft(double left) {
+        this.left = left;
     }
 
     public double getTop() {
@@ -83,14 +77,6 @@ public class CropSettings {
 
     public void setTop(double top) {
         this.top = top;
-    }
-
-    public double getLeft() {
-        return left;
-    }
-
-    public void setLeft(double left) {
-        this.left = left;
     }
 
     public double getRight() {
@@ -107,5 +93,13 @@ public class CropSettings {
 
     public void setBottom(double bottom) {
         this.bottom = bottom;
+    }
+
+    public boolean isCropMode() {
+        return isCropMode;
+    }
+
+    public void setCropMode(boolean cropMode) {
+        isCropMode = cropMode;
     }
 }

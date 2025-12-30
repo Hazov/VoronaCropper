@@ -11,33 +11,28 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.StrokeLineJoin;
 
 public class CropFrame extends Canvas {
-    private StackPane stackPane;
+    private static final int PROXIMITY_THRESHOLD = 10;
 
+    CropBorders cropBorders = new CropBorders();
+    CropBorders afterLimitCropBorders = new CropBorders();
+
+    private StackPane stackPane;
     private boolean isCropMode = true;
-    double cropWidth;
-    double cropHeight;
-    double xOffset;
-    double yOffset;
-    double cropTop;
-    double cropBottom;
     double cropLeft;
+    double cropTop;
     double cropRight;
+    double cropBottom;
     private ImageView imageViewer;
     private Cursor cursorType = Cursor.DEFAULT;
 
     private CropMover mover;
     private CropResizer resizer;
 
-
     public CropFrame() {
         super();
         mover = new CropMover(this);
         resizer = new CropResizer(this);
         initMouseHandlers();
-    }
-
-    public CropFrame(double width, double height) {
-        super(width, height);
     }
 
     public boolean isCropMode() {
@@ -49,98 +44,61 @@ public class CropFrame extends Canvas {
         repaint();
     }
 
+    public void enableCropMode() {
+        this.isCropMode = true;
+        repaint();
+    }
+
     public void moveFrame(double dx, double dy) {
         if (this.isCropMode) {
-            // Перемещаем рамку относительно её начальной позиции
-            xOffset += dx;
-            yOffset += dy;
+            // Перемещаем рамку целиком
+            double newCropLeft = cropLeft + dx;
+            double newCropTop = cropTop + dy;
+            double newCropRight = cropRight + dx;
+            double newCropBottom = cropBottom + dy;
 
-            // Ограничиваем перемещение рамки внутри холста
-            if (xOffset < 0) xOffset = 0;
-            if (yOffset < 0) yOffset = 0;
-            if (xOffset + cropWidth > getWidth()) xOffset = getWidth() - cropWidth;
-            if (yOffset + cropHeight > getHeight()) yOffset = getHeight() - cropHeight;
+            cropBorders.set(newCropLeft, newCropTop, newCropRight, newCropBottom);
+            afterLimitCropBorders.set(newCropLeft, newCropTop, newCropRight, newCropBottom);
+
+            afterLimitCropBorders = limitCropBorders(afterLimitCropBorders);
+
+            double deltaLeft = cropBorders.getNewCropLeft() - afterLimitCropBorders.getNewCropLeft();
+            double deltaRight = cropBorders.getNewCropRight() - afterLimitCropBorders.getNewCropRight();
+            double deltaTop = cropBorders.getNewCropTop() - afterLimitCropBorders.getNewCropTop();
+            double deltaBottom = cropBorders.getNewCropBottom() - afterLimitCropBorders.getNewCropBottom();
+
+            afterLimitCropBorders.setNewCropRight(afterLimitCropBorders.getNewCropRight() - deltaLeft);
+            afterLimitCropBorders.setNewCropLeft(afterLimitCropBorders.getNewCropLeft() - deltaRight);
+            afterLimitCropBorders.setNewCropBottom(afterLimitCropBorders.getNewCropBottom() - deltaTop);
+            afterLimitCropBorders.setNewCropTop(afterLimitCropBorders.getNewCropTop() - deltaBottom);
+
+            cropLeft = afterLimitCropBorders.newCropLeft;
+            cropTop = afterLimitCropBorders.newCropTop;
+            cropRight = afterLimitCropBorders.newCropRight;
+            cropBottom = afterLimitCropBorders.newCropBottom;
 
             repaint();
         }
     }
 
-    public void initFrame(CropSettings cropSettings, double widthField, double heightField) {
-        if(cropSettings == null) {
-            cropSettings = new CropSettings();
+    /**
+     * Метод ограничения движения рамки в пределах изображения.
+     */
+    CropBorders limitCropBorders(CropBorders cropBorders) {
+
+        if(cropBorders.newCropLeft < 0){
+            cropBorders.newCropLeft = 0;
         }
-        this.xOffset = cropSettings.getxOffset();
-        this.yOffset = cropSettings.getyOffset();
-        this.cropWidth = cropSettings.getWidth();
-        this.cropHeight = cropSettings.getHeight();
-        this.cropTop = cropSettings.getTop();
-        this.cropLeft = cropSettings.getLeft();
-        this.cropBottom = cropSettings.getBottom();
-        this.cropRight = cropSettings.getRight();
-        this.isCropMode = true;
-        // Получаем изображение из ImageView
-        Image img = imageViewer.getImage();
-        if (img != null) {
-            // Истинные размеры изображения
-            double imgW = img.getWidth();
-            double imgH = img.getHeight();
-
-            // Ориентация изображения (горизонтальное или вертикальное)
-            boolean isVertical = imgH > imgW;
-
-            stackPaneImgFit(isVertical, imgH, imgW);
-
-            // Получаем контейнер
-            double containerW = imageViewer.getFitWidth();
-            double containerH = imageViewer.getFitHeight();
-
-            // Масштабируем изображение под контейнер
-            double scaleFactor = Math.min(containerW / imgW, containerH / imgH);
-
-            // Масштабированные размеры изображения
-            double scaledImgW = imgW * scaleFactor;
-            double scaledImgH = imgH * scaleFactor;
-
-            // Корректируем размеры рамки, исходя из ориентации фотографии
-            double adjustedWidth = widthField;
-            double adjustedHeight = heightField;
-
-            // Если изображение вертикальное, проверяем, чтобы высота была больше ширины
-            if ((isVertical && adjustedWidth > adjustedHeight)) {
-                // Меняем местами размеры рамки, чтобы поддерживать вертикальную ориентацию
-                double temp = adjustedWidth;
-                adjustedWidth = adjustedHeight;
-                adjustedHeight = temp;
-            }
-
-            // Пропорции целевой рамки
-            double aspectRatio = adjustedWidth / adjustedHeight;
-
-            setHeight(scaledImgH);
-            setWidth(scaledImgW);
-
-            // Рассчитываем размеры рамки
-            if (!isVertical) {
-                cropWidth = scaledImgW;
-                cropHeight = scaledImgW * aspectRatio;
-            } else {
-                cropHeight = scaledImgH;
-                cropWidth = scaledImgH * aspectRatio;
-            }
-
-            // Проверяем, не вышла ли рамка за пределы изображения
-            if (cropWidth > scaledImgW || cropHeight > scaledImgH) {
-                // Одна из сторон вышла за пределы изображения — уменьшаем обе стороны
-                double maxScale = Math.max(scaledImgW / cropWidth, scaledImgH / cropHeight);
-                cropWidth *= maxScale;
-                cropHeight *= maxScale;
-            }
-
-            // Вызываем метод для центровки и регулировки рамки
-            calculateCropSize();
+        if(cropBorders.newCropTop < 0 ){
+            cropBorders.newCropTop = 0;
         }
-
-        repaint();
+        if (cropBorders.newCropRight > getWidth() ){
+            cropBorders.newCropRight = getWidth();
+        }
+        if(cropBorders.newCropBottom > getHeight()) {
+            cropBorders.newCropBottom = getHeight();
+        }
+        return cropBorders;
     }
 
     private void stackPaneImgFit(boolean isVertical, double imgH, double imgW) {
@@ -148,70 +106,106 @@ public class CropFrame extends Canvas {
         imageViewer.fitWidthProperty().unbind();
         if (isVertical) {
             imageViewer.fitHeightProperty().bind(stackPane.minHeightProperty());
-            imageViewer.fitWidthProperty().set(stackPane.maxWidthProperty().get() / (imgH / imgW));
         } else {
             imageViewer.fitWidthProperty().bind(stackPane.minWidthProperty());
-            imageViewer.fitHeightProperty().set(stackPane.minHeightProperty().get() / (imgW / imgH));
         }
     }
 
-    private void calculateCropSize() {
-        // Обновление размера области кадрирования в зависимости от границ холста
-        cropWidth = Math.min(getWidth() - xOffset, cropWidth);
-        cropHeight = Math.min(getHeight() - yOffset, cropHeight);
+    public void initFrame(CropSettings cropSettings, double targetWidth, double targetHeight) {
+        if (cropSettings == null) {
+            cropSettings = new CropSettings();
+        }
+
+        // Базовая настройка положения рамки
+        this.cropLeft = cropSettings.getLeft();
+        this.cropTop = cropSettings.getTop();
+        this.cropRight = cropSettings.getRight();
+        this.cropBottom = cropSettings.getBottom();
+
+        // Получаем изображение
+        Image img = imageViewer.getImage();
+        if (img != null) {
+            double factImgWidth = img.getWidth();
+            double factImgHeight = img.getHeight();
+            
+            double panelWidth = stackPane.getMinWidth();
+            double panelHeight = stackPane.getMinHeight();
+
+            // Размеры нуружней рамки
+            boolean isVertical = factImgHeight > factImgWidth ;
+            stackPaneImgFit(isVertical, factImgHeight, factImgWidth);
+            double imgRatio = Math.min(panelWidth / factImgWidth, panelHeight / factImgHeight);
+            setWidth(factImgWidth * imgRatio);
+            setHeight(factImgHeight * imgRatio);
+
+            double cropRatio = getCropRatio(targetWidth, targetHeight, isVertical);
+
+            // Обновляем размеры рамки
+            this.cropLeft = 0;
+            this.cropTop = 0;
+            if(isVertical){
+                this.cropRight = getHeight() * cropRatio;
+                this.cropBottom = getHeight();
+            } else {
+                this.cropRight = getWidth();
+                this.cropBottom = getWidth() * cropRatio;
+            }
+
+            repaint();
+        }
+    }
+
+    private  double getCropRatio(double targetWidth, double targetHeight, boolean isVertical) {
+        if (isVertical && targetWidth > targetHeight) {
+            // Меняем местами размеры рамки, чтобы поддерживать вертикальную ориентацию
+            double temp = targetWidth;
+            targetWidth = targetHeight;
+            targetHeight = temp;
+        }
+        return targetWidth / targetHeight;
     }
 
     protected void repaint() {
         GraphicsContext gc = getGraphicsContext2D();
+        gc.clearRect(0, 0, getWidth(), getHeight());
         drawFrame(gc);
     }
 
     private void drawFrame(GraphicsContext gc) {
-        if (cropWidth <= 0 || cropHeight <= 0) return;
+        if (cropRight <= cropLeft || cropBottom <= cropTop) return;
 
         double canvasW = getWidth();
         double canvasH = getHeight();
 
-        // Определяем верхнее левое положение рамки
-        double left = xOffset;
-        double top = yOffset;
-        double right = Math.min(left + cropWidth, canvasW);
-        double bottom = Math.min(top + cropHeight, canvasH);
-
-        // Очищаем холст перед перерисовкой
-        gc.clearRect(0, 0, canvasW, canvasH);
-
-        // Рисуем затемненный фон вокруг рамки
+        // Отрисовка затемнения фона вне рамки
         Color darkenColor = !isCropMode ? Color.rgb(244, 244, 244) : new Color(0, 0, 0, 0.7);
         gc.setFill(darkenColor);
-        gc.fillRect(0, 0, left, canvasH);                   // Левый край
-        gc.fillRect(right, 0, canvasW - right, canvasH);     // Правый край
-        gc.fillRect(left, 0, right - left, top);           // Верхняя область
-        gc.fillRect(left, bottom, right - left, canvasH - bottom); // Нижняя область
+        gc.fillRect(0, 0, cropLeft, canvasH);                 // Левый край
+        gc.fillRect(cropRight, 0, canvasW - cropRight, canvasH);  // Правый край
+        gc.fillRect(cropLeft, 0, cropRight - cropLeft, cropTop);          // Верхняя область
+        gc.fillRect(cropLeft, cropBottom, cropRight - cropLeft, canvasH - cropBottom); // Нижняя область
 
-        // Рамка кадрирования
-        gc.setStroke(Color.RED);
+        // Нарисовать саму рамку
+        gc.setStroke(Color.BLACK);
         gc.setLineWidth(2);
         gc.setLineJoin(StrokeLineJoin.ROUND);
-        gc.strokeRect(left, top, right - left, bottom - top);
+        gc.strokeRect(cropLeft, cropTop, cropRight - cropLeft, cropBottom - cropTop);
 
-        // Дополнительная сетка (если активирован режим кадрирования)
+        // Если включен режим кадрирования, добавляем сетку
         if (isCropMode) {
-            double cellWidth = (right - left) / 3;
-            double cellHeight = (bottom - top) / 3;
-            gc.setStroke(Color.LIGHTGRAY);
+            double cellWidth = (cropRight - cropLeft) / 3;
+            double cellHeight = (cropBottom - cropTop) / 3;
             gc.setLineWidth(1);
-
-            // Горизонтальная линия сетки
+            // Горизонтальные линии сетки
             for (int i = 1; i < 3; i++) {
-                double lineX = left + i * cellWidth;
-                gc.strokeLine(lineX, top, lineX, bottom);
+                double lineX = cropLeft + i * cellWidth;
+                gc.strokeLine(lineX, cropTop, lineX, cropBottom);
             }
 
-            // Вертикальная линия сетки
+            // Вертикальные линии сетки
             for (int j = 1; j < 3; j++) {
-                double lineY = top + j * cellHeight;
-                gc.strokeLine(left, lineY, right, lineY);
+                double lineY = cropTop + j * cellHeight;
+                gc.strokeLine(cropLeft, lineY, cropRight, lineY);
             }
         }
     }
@@ -238,13 +232,12 @@ public class CropFrame extends Canvas {
     }
 
     private void handleMouseExit(MouseEvent event) {
-        // Возвращаем стандартный вид курсора
         setCursor(Cursor.DEFAULT);
         resizer.handleMouseExit();
     }
 
     private void handleMousePress(MouseEvent event) {
-        resizer.determineResizeDirection(event.getX(), event.getY());
+        resizer.checkCursorChange(event.getX(), event.getY());
         resizer.onMousePressed(event);
         mover.onMousePressed(event);
     }
@@ -254,25 +247,20 @@ public class CropFrame extends Canvas {
         mover.onMouseDragged(event);
     }
 
-
-    boolean isInsideFrame(double x, double y) {
-        double canvasW = getWidth();
-        double canvasH = getHeight();
-
-        double centerX = canvasW / 2 + xOffset;
-        double centerY = canvasH / 2 + yOffset;
-
-        double left = Math.max(centerX - cropWidth / 2, 0);
-        double top = Math.max(centerY - cropHeight / 2, 0);
-        double right = Math.min(left + cropWidth, canvasW);
-        double bottom = Math.min(top + cropHeight, canvasH);
-
-        return x >= left && x <= right && y >= top && y <= bottom;
-    }
-
     private void handleMouseRelease(MouseEvent event) {
         resizer.onMouseReleased(event);
         mover.onMouseReleased(event);
+    }
+
+    /**
+     * Проверка находится ли точка внутри рамки кадрирования.
+     *
+     * @param x горизонтальная координата точки
+     * @param y вертикальная координата точки
+     * @return true, если точка находится внутри рамки
+     */
+    boolean isInsideFrame(double x, double y) {
+        return x >= cropLeft + 10 && x <= cropRight - 10 && y >= cropTop + 10 && y <= cropBottom - 10;
     }
 
     public void setStackPane(StackPane stackPane) {
@@ -280,7 +268,17 @@ public class CropFrame extends Canvas {
     }
 
     public CropSettings getCropSettings() {
-        return new CropSettings(imageViewer.getFitWidth(), imageViewer.getFitHeight(), cropWidth, cropHeight, xOffset, yOffset, cropTop, cropLeft, cropRight, cropBottom);
+        return new CropSettings(
+                imageViewer.getFitWidth(),
+                imageViewer.getFitHeight(),
+                cropRight - cropLeft,
+                cropBottom - cropTop,
+                cropLeft,
+                cropTop,
+                cropRight,
+                cropBottom,
+                isCropMode
+        );
     }
 
     public Image getImage() {

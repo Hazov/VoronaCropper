@@ -230,7 +230,9 @@ public class HelloController implements Initializable {
 
     // Специфические обработчики клавиш
     private void onEscapeKey() {
-        // Логика при нажатии Escape
+        if (!cropFrame.isCropMode()) {
+            cropFrame.enableCropMode();
+        }
     }
 
     private void onBackSpaceKey() {
@@ -239,9 +241,9 @@ public class HelloController implements Initializable {
 
     private void onEnterKey() {
         if (cropFrame.isCropMode()) {
-            cropFrame.disableCropMode(); // Деактивируем режим кадрирования
+            cropFrame.disableCropMode();
         } else {
-            nextImage(); // Переходим к следующему изображению
+            nextImage();
         }
     }
 }

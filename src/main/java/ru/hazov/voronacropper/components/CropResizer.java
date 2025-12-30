@@ -3,7 +3,14 @@ package ru.hazov.voronacropper.components;
 import javafx.scene.Cursor;
 import javafx.scene.input.MouseEvent;
 
+
 public class CropResizer {
+
+    CropBorders cropBorders = new CropBorders();
+    CropBorders afterLimitBorders = new CropBorders();
+
+    ResizeBorders rb = new ResizeBorders();
+
     private final CropFrame frame;
     private boolean resizing = false;
     private double startX, startY;
@@ -13,8 +20,8 @@ public class CropResizer {
         direction = ResizeDirection.NONE;
     }
 
-    // Константы для направления изменения размеров
-    private enum ResizeDirection {
+    // Перечисление направлений изменения размеров
+    public enum ResizeDirection {
         NONE, TOP, BOTTOM, LEFT, RIGHT, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT
     }
 
@@ -22,45 +29,51 @@ public class CropResizer {
         this.frame = frame;
     }
 
+    /**
+     * Метод определяет направление изменения размера рамки при перемещении мыши около неё.
+     */
     public void checkCursorChange(double mouseX, double mouseY) {
-        double canvasW = frame.getWidth();
-        double canvasH = frame.getHeight();
+        double left = frame.cropLeft;
+        double top = frame.cropTop;
+        double right = frame.cropRight;
+        double bottom = frame.cropBottom;
 
-        double centerX = canvasW / 2 + frame.xOffset;
-        double centerY = canvasH / 2 + frame.yOffset;
+        // Расстояние до ближайших точек рамки
+        double distToLeftEdge = Math.abs(mouseX - left);
+        double distToRightEdge = Math.abs(mouseX - right);
+        double distToTopEdge = Math.abs(mouseY - top);
+        double distToBottomEdge = Math.abs(mouseY - bottom);
 
-        double left = Math.max(centerX - frame.cropWidth / 2, 0);
-        double top = Math.max(centerY - frame.cropHeight / 2, 0);
-        double right = Math.min(left + frame.cropWidth, canvasW);
-        double bottom = Math.min(top + frame.cropHeight, canvasH);
+        // Чувствительность изменения размера
+        int proximityThreshold = 10;
 
-        // Проверяем положение мыши относительно границ рамки
-        if (Math.abs(mouseX - left) < 10) {  // Внутри левой границы
-            if (Math.abs(mouseY - top) < 10) {
+        // Выбор направления изменения размера в зависимости от близости к границе
+        if (distToLeftEdge < proximityThreshold) {
+            if (distToTopEdge < proximityThreshold) {
                 direction = ResizeDirection.TOP_LEFT;
                 frame.setCursor(Cursor.NW_RESIZE);
-            } else if (Math.abs(mouseY - bottom) < 10) {
+            } else if (distToBottomEdge < proximityThreshold) {
                 direction = ResizeDirection.BOTTOM_LEFT;
                 frame.setCursor(Cursor.SW_RESIZE);
             } else {
                 direction = ResizeDirection.LEFT;
                 frame.setCursor(Cursor.W_RESIZE);
             }
-        } else if (Math.abs(mouseX - right) < 10) {  // Внутри правой границы
-            if (Math.abs(mouseY - top) < 10) {
+        } else if (distToRightEdge < proximityThreshold) {
+            if (distToTopEdge < proximityThreshold) {
                 direction = ResizeDirection.TOP_RIGHT;
                 frame.setCursor(Cursor.NE_RESIZE);
-            } else if (Math.abs(mouseY - bottom) < 10) {
+            } else if (distToBottomEdge < proximityThreshold) {
                 direction = ResizeDirection.BOTTOM_RIGHT;
                 frame.setCursor(Cursor.SE_RESIZE);
             } else {
                 direction = ResizeDirection.RIGHT;
                 frame.setCursor(Cursor.E_RESIZE);
             }
-        } else if (Math.abs(mouseY - top) < 10) {  // Внутри верхней границы
+        } else if (distToTopEdge < proximityThreshold) {
             direction = ResizeDirection.TOP;
             frame.setCursor(Cursor.N_RESIZE);
-        } else if (Math.abs(mouseY - bottom) < 10) {  // Внутри нижней границы
+        } else if (distToBottomEdge < proximityThreshold) {
             direction = ResizeDirection.BOTTOM;
             frame.setCursor(Cursor.S_RESIZE);
         } else {
@@ -70,14 +83,7 @@ public class CropResizer {
     }
 
     /**
-     * Определение направления изменения размера рамки.
-     */
-    public void determineResizeDirection(double mouseX, double mouseY) {
-        checkCursorChange(mouseX, mouseY);
-    }
-
-    /**
-     * Начало процедуры изменения размера.
+     * Начало процесса изменения размера рамки.
      */
     public void onMousePressed(MouseEvent event) {
         if (direction != ResizeDirection.NONE) {
@@ -88,7 +94,7 @@ public class CropResizer {
     }
 
     /**
-     * Процесс изменения размера при движении мыши.
+     * Движение рамки при перетаскивании мыши.
      */
     public void onMouseDragged(MouseEvent event) {
         if (resizing) {
@@ -97,100 +103,145 @@ public class CropResizer {
             adjustCropSize(direction, deltaX, deltaY);
             startX = event.getX();
             startY = event.getY();
+            frame.repaint();
         }
     }
 
     /**
-     * Окончание изменения размера.
+     * Завершение операции изменения размера.
      */
     public void onMouseReleased(MouseEvent event) {
         resizing = false;
         direction = ResizeDirection.NONE;
     }
 
+    /**
+     * Регулировка размеров рамки в зависимости от выбранного направления.
+     */
     private void adjustCropSize(ResizeDirection dir, double deltaX, double deltaY) {
-        double canvasW = frame.getWidth();
-        double canvasH = frame.getHeight();
+        double newLeft = frame.cropLeft;
+        double newTop = frame.cropTop;
+        double newRight = frame.cropRight;
+        double newBottom = frame.cropBottom;
 
-        double centerX = canvasW / 2 + frame.xOffset;
-        double centerY = canvasH / 2 + frame.yOffset;
+        // Соотношение сторон
+        double aspectRatio = (frame.cropRight - frame.cropLeft) / (frame.cropBottom - frame.cropTop);
 
-        double left = Math.max(centerX - frame.cropWidth / 2, 0);
-        double top = Math.max(centerY - frame.cropHeight / 2, 0);
-        double right = Math.min(left + frame.cropWidth, canvasW);
-        double bottom = Math.min(top + frame.cropHeight, canvasH);
-
-        double originalAspectRatio = frame.cropWidth / frame.cropHeight;
+        // Обработка каждого направления отдельно
 
         switch (dir) {
             case TOP:
-                top += deltaY;
-                frame.cropHeight = bottom - top;
-                frame.cropWidth = frame.cropHeight * originalAspectRatio;
+                rb.set(frame.cropTop, frame.cropLeft, frame.cropRight, 0, 0, frame.getWidth());
+                rb = calculateChangesWithLimits(rb, aspectRatio, deltaY, ResizeDirection.TOP);
+                frame.cropTop = rb.directionSide;
+                frame.cropLeft = rb.indirectionSide1;
+                frame.cropRight = rb.indirectionSide2;
                 break;
             case BOTTOM:
-                bottom += deltaY;
-                frame.cropHeight = bottom - top;
-                frame.cropWidth = frame.cropHeight * originalAspectRatio;
+                rb.set(frame.cropBottom, frame.cropLeft, frame.cropRight, frame.getHeight(), 0, frame.getWidth());
+                rb = calculateChangesWithLimits(rb, aspectRatio, deltaY, ResizeDirection.BOTTOM);
+                frame.cropBottom = rb.directionSide;
+                frame.cropLeft = rb.indirectionSide1;
+                frame.cropRight = rb.indirectionSide2;
                 break;
             case LEFT:
-                left += deltaX;
-                frame.cropWidth = right - left;
-                frame.cropHeight = frame.cropWidth / originalAspectRatio;
+                rb.set(frame.cropLeft, frame.cropTop, frame.cropBottom, 0, 0, frame.getHeight());
+                rb = calculateChangesWithLimits(rb, aspectRatio, deltaX, ResizeDirection.LEFT);
+                frame.cropLeft = rb.directionSide;
+                frame.cropTop = rb.indirectionSide1;
+                frame.cropBottom = rb.indirectionSide2;
                 break;
             case RIGHT:
-                right += deltaX;
-                frame.cropWidth = right - left;
-                frame.cropHeight = frame.cropWidth / originalAspectRatio;
+                rb.set(frame.cropRight, frame.cropTop, frame.cropBottom, frame.getWidth(), 0, frame.getHeight());
+                rb = calculateChangesWithLimits(rb, aspectRatio, deltaX, ResizeDirection.RIGHT);
+                frame.cropRight = rb.directionSide;
+                frame.cropTop = rb.indirectionSide1;
+                frame.cropBottom = rb.indirectionSide2;
                 break;
+            // Углы
             case TOP_LEFT:
-                top += deltaY;
-                left += deltaX;
-                // Изменение размеров должно сохранять пропорции
-                double delta = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                frame.cropWidth -= delta;
-                frame.cropHeight = frame.cropWidth / originalAspectRatio;
+                newLeft += deltaX;
+                newTop += deltaY;
                 break;
             case TOP_RIGHT:
-                top += deltaY;
-                right -= deltaX;
-                // Аналогично TOP_LEFT
-                delta = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                frame.cropWidth -= delta;
-                frame.cropHeight = frame.cropWidth / originalAspectRatio;
+                newRight += deltaX;
+                newTop += deltaY;
                 break;
             case BOTTOM_LEFT:
-                bottom -= deltaY;
-                left += deltaX;
-                // Аналогично TOP_LEFT
-                delta = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                frame.cropWidth -= delta;
-                frame.cropHeight = frame.cropWidth / originalAspectRatio;
+                newLeft += deltaX;
+                newBottom += deltaY;
                 break;
             case BOTTOM_RIGHT:
-                bottom -= deltaY;
-                right -= deltaX;
-                // Аналогично TOP_LEFT
-                delta = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                frame.cropWidth -= delta;
-                frame.cropHeight = frame.cropWidth / originalAspectRatio;
+                newRight += deltaX;
+                newBottom += deltaY;
                 break;
             default:
                 break;
         }
+    }
 
-        // Ограничиваем минимальные и максимальные размеры рамки
-        frame.cropWidth = Math.max(50, frame.cropWidth); // Минимум 50px
-        frame.cropHeight = Math.max(50, frame.cropHeight);
-        frame.cropWidth = Math.min(canvasW, frame.cropWidth); // Максимум ширина холста
-        frame.cropHeight = Math.min(canvasH, frame.cropHeight);
+    ResizeBorders calculateChangesWithLimits(ResizeBorders rb, double ratio, double directionDelta, ResizeDirection rd) {
+        double remainingDelta = 0 ;
+        // Сначала считаем базовые изменения
+        double baseDelta = 0;
 
-        // Перестроим центр рамки после изменений
-        centerX = left + frame.cropWidth / 2;
-        centerY = top + frame.cropHeight / 2;
+        switch (rd){
+            case RIGHT:
+                directionDelta = Math.min(directionDelta, rb.directionLimit - rb.directionSide);
+                baseDelta = (directionDelta / ratio) / 2;
+                break;
+            case LEFT:
+                directionDelta = Math.max(directionDelta, rb.directionLimit - rb.directionSide);
+                baseDelta = -(directionDelta / ratio) / 2;
+                break;
+            case TOP:
+                directionDelta = Math.max(directionDelta, rb.directionLimit - rb.directionSide);
+                baseDelta = -(directionDelta * ratio) / 2;
+                break;
+            case BOTTOM:
+                directionDelta = Math.min(directionDelta, rb.directionLimit - rb.directionSide);
+                baseDelta = (directionDelta * ratio) / 2;
+                break;
+        }
+        double actualUpperDelta = baseDelta;
+        double actualLowerDelta = baseDelta;
 
-        // Центрируем позицию рамки снова вокруг центра изображения
-        frame.xOffset = centerX - canvasW / 2;
-        frame.yOffset = centerY - canvasH / 2;
+        // Применяем ограничение к первой косвенной стороне
+        boolean isUpperLimited = false;
+        if ((rb.indirectionSide1 - baseDelta) < rb.indirectionLimit1) {
+            actualUpperDelta = rb.indirectionLimit1 - rb.indirectionSide1;
+            remainingDelta += (baseDelta - actualUpperDelta);
+            isUpperLimited = true;
+        }
+
+        // Применяем ограничение ко второй косвенной стороне
+        boolean isLowerLimited = false;
+        if ((rb.indirectionSide2 + baseDelta) > rb.indirectionLimit2) {
+            actualLowerDelta = rb.indirectionLimit2 - rb.indirectionSide2;
+            remainingDelta += (baseDelta - actualLowerDelta);
+            isLowerLimited = true;
+        }
+
+        if(remainingDelta > 0){
+            if (!isUpperLimited ) {
+                actualUpperDelta = Math.max(rb.indirectionLimit1, actualUpperDelta + remainingDelta);
+                remainingDelta = Math.abs(rb.indirectionLimit1 - (actualUpperDelta + remainingDelta));
+            }
+            if (!isLowerLimited) {
+                actualLowerDelta = Math.min(rb.indirectionLimit2, actualLowerDelta + remainingDelta);
+                remainingDelta = Math.abs(rb.indirectionLimit2 - (actualLowerDelta + remainingDelta));
+            }
+        }
+
+        // Если обе стороны достигли предела, уменьшаем главную сторону
+        if (isUpperLimited && isLowerLimited && remainingDelta > 0) {
+            return rb;
+        }
+
+        // Финальные положения сторон
+        rb.indirectionSide1 -= actualUpperDelta;
+        rb.indirectionSide2 += actualLowerDelta;
+        rb.directionSide += directionDelta;
+        return rb;
     }
 }
